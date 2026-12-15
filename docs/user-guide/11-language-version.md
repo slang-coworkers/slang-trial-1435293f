@@ -19,12 +19,12 @@ Users are advised to provide a `#language` directive as the first non-whitespace
 
 The following language versions are recognized by the compiler:
 
-Language version | Aliases         | Development status  | Remarks
----------------- | --------------- | ------------------- | --------------------------------------------
-2018             | default, legacy | Stable              | Current default, breaking changes avoided
-2025             | 202a            | Stable              | Breaking changes avoided
-2026             | 202b, latest    | Stable              | Breaking changes avoided
-202c             | next            | In development      | Development version, expect breaking changes
+| Language version | Aliases         | Development status | Remarks                                      |
+| ---------------- | --------------- | ------------------ | -------------------------------------------- |
+| 2018             | default, legacy | Stable             | Current default, breaking changes avoided    |
+| 2025             | 202a            | Stable             | Breaking changes avoided                     |
+| 2026             | 202b, latest    | Stable             | Breaking changes avoided                     |
+| 202c             | next            | In development     | Development version, expect breaking changes |
 
 If no `#language` line exists and no version is specified via compiler options, the default setting is `legacy`.
 
@@ -93,3 +93,8 @@ Slang language version 202c brings these changes on top of Slang 2026:
   [#12045](https://github.com/shader-slang/slang/issues/12045) for details.
 - Compile-time for (`$for`) has been removed from the language. Use `[ForceUnroll] for` instead. See GitHub issue
   [#13065](https://github.com/shader-slang/slang/issues/13065) for details.
+- A non-void function must return a value on every reachable path, on every target. A function that can
+  reach the end of its body without a `return` is error `41009`, even when non-essential validations are
+  disabled. Earlier language versions report warning `41010` for it, and add error `41009` only when compiling
+  for SPIR-V, GLSL or WGSL. The rule applies to the functions a Slang 202c module defines: a function imported
+  from a module written in an earlier language version keeps the rules of that version.
