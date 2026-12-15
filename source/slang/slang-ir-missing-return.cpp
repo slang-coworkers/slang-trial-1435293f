@@ -10,9 +10,6 @@
 namespace Slang
 {
 
-class DiagnosticSink;
-struct IRModule;
-
 // Returns false if compilation target does not allow and errors out(i.e. during downstream
 // compilation) on missing returns.
 static bool doesTargetAllowMissingReturns(CodeGenTarget target)
@@ -25,61 +22,79 @@ static bool doesTargetAllowMissingReturns(CodeGenTarget target)
     return true;
 }
 
-static void diagnoseMissingReturnForTarget(
-    IRMissingReturn* missingReturn,
-    DiagnosticSink* sink,
-    CodeGenTarget target,
-    bool diagnoseWarning)
-{
-    if (doesTargetAllowMissingReturns(target))
-    {
-        if (diagnoseWarning)
-        {
-            sink->diagnose(Diagnostics::MissingReturn{.location = missingReturn->sourceLoc});
-        }
-    }
-    else
-    {
-        sink->diagnose(Diagnostics::MissingReturnError{
-            .targetName = TypeTextUtil::getCompileTargetName(SlangCompileTarget(target)),
-            .location = missingReturn->sourceLoc,
-        });
-    }
-}
-
-void checkForMissingReturnsRec(
-    IRInst* inst,
-    DiagnosticSink* sink,
-    CodeGenTarget target,
-    bool diagnoseWarning)
+// Calls `f` on each `missingReturn` terminator in the code of `inst` and its descendants, so
+// that functions nested in generics are visited too.
+template<typename F>
+static void forEachMissingReturn(IRInst* inst, const F& f)
 {
     if (auto code = as<IRGlobalValueWithCode>(inst))
     {
         for (auto block : code->getBlocks())
         {
-            auto terminator = block->getTerminator();
-
-            if (auto missingReturn = as<IRMissingReturn>(terminator))
+            if (auto missingReturn = as<IRMissingReturn>(block->getTerminator()))
             {
-                diagnoseMissingReturnForTarget(missingReturn, sink, target, diagnoseWarning);
+                f(missingReturn);
             }
         }
     }
 
     for (auto childInst : inst->getDecorationsAndChildren())
     {
-        checkForMissingReturnsRec(childInst, sink, target, diagnoseWarning);
+        forEachMissingReturn(childInst, f);
     }
 }
 
-void checkForMissingReturns(
+void checkForMissingReturnsAfterLowering(
     IRModule* module,
     DiagnosticSink* sink,
-    CodeGenTarget target,
-    bool diagnoseWarning)
+    bool isMissingReturnAnError,
+    bool diagnoseWarnings)
 {
-    // Look for any `missingReturn` instructions
-    checkForMissingReturnsRec(module->getModuleInst(), sink, target, diagnoseWarning);
+    forEachMissingReturn(
+        module->getModuleInst(),
+        [&](IRMissingReturn* missingReturn)
+        {
+            // Lowering marks the terminators it emits for this module's functions. The marker is
+            // stripped at the end of lowering, so a terminator cloned from an imported module has
+            // none.
+            bool isOwnedByThisModule =
+                missingReturn->findDecoration<IRHighLevelDeclDecoration>() != nullptr;
+
+            if (isMissingReturnAnError && isOwnedByThisModule)
+            {
+                sink->diagnose(Diagnostics::MissingReturnError{
+                    .requiredBy = "Slang 202c or later",
+                    .location = missingReturn->sourceLoc,
+                });
+            }
+            else if (diagnoseWarnings)
+            {
+                sink->diagnose(Diagnostics::MissingReturn{.location = missingReturn->sourceLoc});
+            }
+        });
+}
+
+void checkForMissingReturns(IRModule* module, DiagnosticSink* sink, CodeGenTarget target)
+{
+    if (doesTargetAllowMissingReturns(target))
+    {
+        return;
+    }
+
+    StringBuilder requiredByBuilder;
+    requiredByBuilder << "target '"
+                      << TypeTextUtil::getCompileTargetName(SlangCompileTarget(target)) << "'";
+    String requiredBy = requiredByBuilder.produceString();
+
+    forEachMissingReturn(
+        module->getModuleInst(),
+        [&](IRMissingReturn* missingReturn)
+        {
+            sink->diagnose(Diagnostics::MissingReturnError{
+                .requiredBy = requiredBy,
+                .location = missingReturn->sourceLoc,
+            });
+        });
 }
 
 } // namespace Slang
