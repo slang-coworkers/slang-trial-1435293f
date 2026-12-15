@@ -14909,6 +14909,16 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
             lowerStmt(subContext, decl->body);
 
+            // A function whose result is written through a return destination,
+            // such as one returning a non-copyable `RayQuery`, has a `void` IR
+            // result type although it returns a value. Slang 202c requires it to
+            // return on every path like any other value-returning function.
+            // Earlier versions give it an implicit return, which leaves the
+            // unwritten result to the uninitialized-`out` warning.
+            bool mustReturnThroughDestination =
+                subContext->returnDestination.flavor != LoweredValInfo::Flavor::None &&
+                getModuleDecl(decl)->languageVersion >= SLANG_LANGUAGE_VERSION_202C;
+
             // We need to carefully add a terminator instruction to the end
             // of the body, in case the user didn't do so.
             //
@@ -14932,7 +14942,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                             getSimpleVal(subContext, subContext->thisVal));
                     }
                 }
-                else if (as<IRVoidType>(irResultType))
+                else if (as<IRVoidType>(irResultType) && !mustReturnThroughDestination)
                 {
                     // `void`-returning function can get an implicit
                     // return on exit of the body statement.
