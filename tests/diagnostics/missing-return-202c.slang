@@ -10,6 +10,7 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_202C): -std 202c -entry computeMain -stage compute -target spirv
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_202C): -std 202c -entry computeMain -stage compute -target glsl
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_202C): -std 202c -entry computeMain -stage compute -target wgsl
+//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_202C): -std 202c -entry computeMain -stage compute -target hlsl -disable-non-essential-validations
 
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_2026_SUPP): -std 2026 -entry computeMain -stage compute -target hlsl
 //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_2026_NOT_SUPP): -std 2026 -entry computeMain -stage compute -target spirv

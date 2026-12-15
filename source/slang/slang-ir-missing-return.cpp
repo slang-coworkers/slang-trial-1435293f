@@ -44,12 +44,34 @@ static void forEachMissingReturn(IRInst* inst, const F& f)
     }
 }
 
-void checkForMissingReturnsAfterLowering(IRModule* module, DiagnosticSink* sink)
+void checkForMissingReturnsAfterLowering(
+    IRModule* module,
+    DiagnosticSink* sink,
+    bool isMissingReturnAnError,
+    bool diagnoseWarnings)
 {
     forEachMissingReturn(
         module->getModuleInst(),
         [&](IRMissingReturn* missingReturn)
-        { sink->diagnose(Diagnostics::MissingReturn{.location = missingReturn->sourceLoc}); });
+        {
+            // Lowering marks the terminators it emits for this module's functions. The marker is
+            // stripped at the end of lowering, so a terminator cloned from an imported module has
+            // none.
+            bool isOwnedByThisModule =
+                missingReturn->findDecoration<IRHighLevelDeclDecoration>() != nullptr;
+
+            if (isMissingReturnAnError && isOwnedByThisModule)
+            {
+                sink->diagnose(Diagnostics::MissingReturnError{
+                    .requiredBy = "Slang 202c or later",
+                    .location = missingReturn->sourceLoc,
+                });
+            }
+            else if (diagnoseWarnings)
+            {
+                sink->diagnose(Diagnostics::MissingReturn{.location = missingReturn->sourceLoc});
+            }
+        });
 }
 
 void checkForMissingReturns(IRModule* module, DiagnosticSink* sink, CodeGenTarget target)
@@ -59,12 +81,17 @@ void checkForMissingReturns(IRModule* module, DiagnosticSink* sink, CodeGenTarge
         return;
     }
 
+    StringBuilder requiredByBuilder;
+    requiredByBuilder << "target '"
+                      << TypeTextUtil::getCompileTargetName(SlangCompileTarget(target)) << "'";
+    String requiredBy = requiredByBuilder.produceString();
+
     forEachMissingReturn(
         module->getModuleInst(),
         [&](IRMissingReturn* missingReturn)
         {
             sink->diagnose(Diagnostics::MissingReturnError{
-                .targetName = TypeTextUtil::getCompileTargetName(SlangCompileTarget(target)),
+                .requiredBy = requiredBy,
                 .location = missingReturn->sourceLoc,
             });
         });

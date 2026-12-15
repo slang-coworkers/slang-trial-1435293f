@@ -16,6 +16,7 @@ void main()
     printf("f(-1)=%d\n", f(-1));
 }
 
+// CHECK-NOT: result code = 0
 // CHECK: E41009
 // CHECK: non-void function must return in all cases for Slang 202c or later
 // CHECK-NOT: f(-1)=

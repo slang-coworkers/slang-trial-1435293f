@@ -14954,7 +14954,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     // this by putting an `unreachable` terminator here,
                     // and then emit a dataflow error if this block
                     // can't be eliminated.
-                    subContext->irBuilder->emitMissingReturn();
+                    //
+                    // Prelinking can clone the terminators of imported
+                    // `[__unsafeForceInlineEarly]` functions into this module,
+                    // and early inlining copies them into callers. Marking the
+                    // ones this module emits lets the missing-return check
+                    // apply this module's language version to them alone.
+                    auto missingReturn = subContext->irBuilder->emitMissingReturn();
+                    subContext->irBuilder->addHighLevelDeclDecoration(missingReturn, decl);
                 }
             }
         }
@@ -16246,6 +16253,12 @@ RefPtr<IRModule> generateIRForTranslationUnit(
             break;
     }
 
+    // Slang 202c makes a missing return an error on every target. That is a rule of the
+    // language rather than a validation, so it is enforced even when non-essential validations
+    // are disabled.
+    bool isMissingReturnAnError =
+        translationUnit->getModuleDecl()->languageVersion >= SLANG_LANGUAGE_VERSION_202C;
+
     if (compileRequest->getLinkage()->m_optionSet.shouldRunNonEssentialValidation())
     {
         // We don't allow recursive types.
@@ -16264,7 +16277,11 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         // TODO: give error messages if any `undefined` or
         // instructions remain.
 
-        checkForMissingReturnsAfterLowering(module, compileRequest->getSink());
+        checkForMissingReturnsAfterLowering(
+            module,
+            compileRequest->getSink(),
+            isMissingReturnAnError,
+            true);
 
         // Check for invalid differentiable function body.
         checkAutoDiffUsages(module, compileRequest->getSink());
@@ -16280,6 +16297,10 @@ RefPtr<IRModule> generateIRForTranslationUnit(
 
         // Reading from mesh shader outputs is not allowed.
         checkForMeshOutputReads(module, compileRequest->getSink());
+    }
+    else if (isMissingReturnAnError)
+    {
+        checkForMissingReturnsAfterLowering(module, compileRequest->getSink(), true, false);
     }
 
     // The "mandatory" optimization passes may make use of the
